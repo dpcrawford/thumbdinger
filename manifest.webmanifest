@@ -1,0 +1,31 @@
+{
+  "name": "Thumbdinger",
+  "short_name": "Thumbdinger",
+  "description": "A fidget gadget with 14 working controls. Crank it, flick it, pop it, tune it, play three quick games and find nine hidden discoveries. Free, no sign-up.",
+  "id": "/thumbdinger/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#241309",
+  "theme_color": "#241309",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
