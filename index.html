@@ -64,7 +64,7 @@ body{background:#2a170c}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;opacity:0;transition:opacity .5s}.ready #view{opacity:1}
 #view.hot{cursor:grab}#view.press{cursor:pointer}#view.drag{cursor:grabbing}
 #reach{position:fixed;inset:0;pointer-events:none}
-#reach i{position:absolute;border-radius:14px;outline:none}#reach i.round{border-radius:50%}#reach i:focus-visible{box-shadow:0 0 0 3px #fff,0 0 0 6px #12252c}
+#reach i{position:absolute;border-radius:14px;outline:none}#reach i.round{border-radius:50%}#reach i.here{box-shadow:0 0 0 4px #ffd84a,0 0 0 8px #12252c,0 0 30px 14px #ffd84acc}#reach i:focus-visible{box-shadow:0 0 0 3px #fff,0 0 0 6px #12252c}
 button{font:inherit;font-weight:650;color:inherit;background:none;border:0;border-radius:12px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -468,7 +468,7 @@ function quick(R) {
   const next = () => { let o; do o = ORDERS[Math.floor(R() * ORDERS.length)]; while (o === g.last || (g.last && g.score < 4 && o.id === 'red')); g.last = g.order = o; g.need = o.need || 1; g.limit = Math.max(2.4, 6.2 * .963 ** g.score) + (o.id === 'red' ? 1.2 : 0); g.left = g.limit; g.phase = 'go' }
   const end = won => { g.over = true; g.won = won; g.phase = 'over' }
   g.act = (id, data) => { if (g.phase !== 'go') return; if (id === 'cover') return; if (id === g.order.id) { if (--g.need <= 0) { g.score++; g.phase = 'good'; g.wait = Math.max(.22, .5 - g.score * .01); if (g.score >= GAMES.quick.goal) end(true) } return 'yes' } }
-  g.tick = dt => { if (g.over) return; if (g.phase === 'go') { g.left -= dt; if (g.left <= 0) { g.misses++; g.phase = 'miss'; g.wait = 1; if (g.misses >= 3) end(false); return 'miss' } } else { g.wait -= dt; if (g.wait <= 0) { next(); return 'order' } } }
+  g.tick = dt => { if (g.over) return; if (g.phase === 'go') { g.left -= dt; if (g.left <= 0) { g.misses++; g.phase = 'miss'; g.wait = 1.8; if (g.misses >= 3) end(false); return 'miss' } } else { g.wait -= dt; if (g.wait <= 0) { next(); return 'order' } } }
   return g
 }
 function echo(R) {
@@ -1130,12 +1130,14 @@ function pace(raw) {
   sat = Math.max(0, sat - 1); easy = slow < 1 / 50 ? easy + raw : 0
   if (sharp < 1 && easy > patience) { sharp = Math.min(1, sharp / .85); easy = sat = slow = 0; patience = Math.min(60, patience * 1.6); layout() }
 }
+// show where the missed control is
+function reveal(id) { const list = id === 'bubbles' ? [...Array(8)].map((_, k) => keyed['bubble' + k]) : [keyed[id]]; for (const i of list) if (i) { i.classList.add('here'); setTimeout(() => i.classList.remove('here'), 1700) } }
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - then) / 1000 || 0; if (document.hidden || bay) { then = now; return }
   const busy = dirty > 0 || !C.quiet() || game || clock - waveAt < 1.6 || wow > 0 || Math.abs(day - (read.lamp ? 1 : 0)) > .003 || hands.size, rate = busy ? 0 : idle > 45 ? 1 / 8 : 1 / 24; if (raw < rate - .004) return // nothing moving but the face: draw less often
   then = now; const dt = Math.min(.1, Math.max(0, raw)); frames++; clock += dt; idle += dt; if (dirty > 0) dirty--
   for (const e of C.advance(dt)) happen(e)
-  if (game) { const g = game, r = g.tick(dt); if (r === 'note') sound.note(g.lit); else if (r === 'order') { sound.order(); if (g.kind === 'quick') say(`${g.order.say}. ${g.order.how}`); else say(g.items.map(i => i.say).join(', ')) } else if (r === 'miss') sound.no(); if (g === game && g.over) endGame() }
+  if (game) { const g = game, r = g.tick(dt); if (r === 'note') sound.note(g.lit); else if (r === 'order') { sound.order(); if (g.kind === 'quick') say(`${g.order.say}. ${g.order.how}`); else say(g.items.map(i => i.say).join(', ')) } else if (r === 'miss') { sound.no(); reveal(g.order.id) } if (g === game && g.over) endGame() }
   for (const f of finds.tick(dt)) found(f)
   if (finds.heard !== (store.heard ?? -1)) { if (store.heard != null) store.set('heard', finds.heardList); store.heard = finds.heard }
   if (unsaved && clock - unsaved > 1) save()
