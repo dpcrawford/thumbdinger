@@ -361,7 +361,7 @@ function moveTo(fid, x, y, time) { // time: when the finger was there, in second
   else if (id === 'bubbles') { const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / .5)); for (let k = 1; k <= Math.min(n, 60); k++) { const i = near(f.x + dx * k / n, f.y + dy * k / n); if (i >= 0 && i !== f.last) press(i); f.last = i } }
   else if (id === 'red' && !f.push) { if (f.far > .3) S.cover.to = clamp(f.q0 + (y - f.y0) / (LID * 1.25), 0, 1) }
   else if (id === 'cord') { S.cord.to = clamp(f.q0 - (y - f.y0) / STROKE, 0, 1); S.sway.to = clamp((x - f.x0) / 2, -1, 1) }
-  else if (id === 'case') { S.tiltY.to = .24 * Math.tanh((x - f.x0) / 6); S.tiltX.to = -.24 * Math.tanh((y - f.y0) / 6) }
+  else if (id === 'case') { const r = Math.hypot(x - f.x0, y - f.y0) || 1, k = .17 * Math.tanh(r / 6) / r; S.tiltY.to = k * (x - f.x0); S.tiltX.to = -k * (y - f.y0) }
   f.x = x; f.y = y
 }
 function drop(fid, cancelled, time) {
@@ -398,7 +398,7 @@ function nudge(id, dir = 1, big = 1) { // keys, and taps on things that turn
   else if (id === 'cord') { S.cord.w = 34; S.cord.to = 1; S.cord.until = S.clock + .26 }
   else if (id === 'bubbles') press(clamp(dir | 0, 0, 7))
 }
-const push = (id, x, y) => { if (owner(id)) return; if (id === 'stick') { const r = Math.max(1, Math.hypot(x, y)); steer(S.stick.x, x / r * 1.2, .16); steer(S.stick.y, y / r * 1.2, .16) } else if (id === 'ball') { S.ball.x.v += x * 5; S.ball.y.v += y * 5; act('ball') } else if (id === 'case') { steer(S.tiltY, x * .2, .3); steer(S.tiltX, -y * .2, .3) } }
+const push = (id, x, y) => { if (owner(id)) return; if (id === 'stick') { const r = Math.max(1, Math.hypot(x, y)); steer(S.stick.x, x / r * 1.2, .16); steer(S.stick.y, y / r * 1.2, .16) } else if (id === 'ball') { S.ball.x.v += x * 5; S.ball.y.v += y * 5; act('ball') } else if (id === 'case') { steer(S.tiltY, x * .15, .3); steer(S.tiltX, -y * .15, .3) } }
 
 let left = 0
 function advance(dt) { left += clamp(num(dt, 0), 0, .1); let n = 0; while (left >= H && n++ < 64) { step(); left -= H; if (S.cord.to == null) S.cord.w = 90 } if (n >= 64) left = 0
@@ -538,8 +538,9 @@ function light(scene) {
   const DAY = new T.Color('#fff1df'), NIGHT = new T.Color('#8fa6e8'); let was = -1
   return { sun, hemi, set(day) { if (Math.abs(day - was) < .002) return false; was = day; sun.intensity = .42 + 2.2 * day; sun.color.copy(NIGHT).lerp(DAY, day); hemi.intensity = .1 + .45 * day; hemi.color.set('#8fa6e8').lerp(new T.Color('#fff2dd'), day); for (const m of mats) m.envMapIntensity = m.userData.env * (.1 + .9 * day); return true } }
 }
+const DESK = -2.75 // height of the wood, measured from the panel
 function desk(scene) {
-  const S = small ? 1024 : 2048, c = wood(S, S, '#a5693c', '#4c2810', 7, 41), x = c.getContext('2d'), t = tex(c); const m = new T.Mesh(new T.PlaneGeometry(110, 110), std({ map: t, roughness: .5, envMapIntensity: .55 })); m.position.z = -2.75; m.receiveShadow = true; scene.add(m)
+  const S = small ? 1024 : 2048, c = wood(S, S, '#a5693c', '#4c2810', 7, 41), x = c.getContext('2d'), t = tex(c); const m = new T.Mesh(new T.PlaneGeometry(110, 110), std({ map: t, roughness: .5, envMapIntensity: .55 })); m.position.z = DESK; m.receiveShadow = true; scene.add(m)
   const g = x.createRadialGradient(S / 2, S / 2, S * .1, S / 2, S / 2, S * .52); g.addColorStop(0, 'rgba(255,214,150,.16)'); g.addColorStop(.5, 'rgba(40,16,4,.05)'); g.addColorStop(1, 'rgba(24,10,2,.72)'); x.fillStyle = g; x.fillRect(0, 0, S, S); return m
 }
 
@@ -652,6 +653,12 @@ function gadget(L, skin, screenTex) {
   const hue = new T.Color(), pale = new T.Color('#f4eee2'), tmp = new T.Color(); let spinShown = 0, n0 = null
   function sync(S, read, v, dt) { // v: { day, lit: extra brightness for each bubble or null, drawer 0..1, lampGlow, wave }
     root.rotation.set(S.tiltX.q, S.tiltY.q, 0)
+    { // it rocks on whatever is lowest, an edge, a corner, the drawer or the bell ring, so nothing sinks into the desk; sliding a little keeps it in the middle of the window
+      const nx = -Math.sin(S.tiltY.q) * Math.cos(S.tiltX.q), ny = Math.sin(S.tiltX.q), nz = Math.cos(S.tiltX.q) * Math.cos(S.tiltY.q), low = (x, y, z, hw, r) => nx * x + ny * y + nz * z - Math.abs(nx) * hw - r * Math.hypot(nx, ny)
+      let min = -Math.abs(ny) * (h / 2 - 2.3) + low(0, 0, -2.62, w / 2 - 2.3, 2.3); const [cx, cy] = C.place(L, 'cord'); min = Math.min(min, low(cx, cy, -2.3, 0, .9))
+      if (v.drawer > .002) min = Math.min(min, low(L.cord - 4.2, -h / 2 - 3.75 * v.drawer - .3, -2.45, 1.45, 0))
+      const lift = Math.max(0, DESK + .05 - min); root.position.set(0, -lift * Math.tan(v.lean), lift)
+    }
     const dim = 1 - v.day; u.charge.n.rotation.z = (130 - 260 * clamp(S.needle.q, -.02, 1.03)) * Math.PI / 180; u.rpm.n.rotation.z = (130 - 260 * clamp(S.rev.q, -.02, 1.04)) * Math.PI / 180; u.charge.fm.emissiveIntensity = u.rpm.fm.emissiveIntensity = .5 * dim; u.tuner.n.position.x = u.tuner.at(read.mhz); u.tuner.m.emissiveIntensity = .14 + .5 * dim + .16 * v.radio
     u.toggle.rotation.x = -S.toggle.q * .46; u.rocker.r.rotation.x = -S.rocker.q * .25; u.rocker.m.emissiveIntensity = read.running ? .75 : 0; u.button.position.z = -.42 * S.button.q; u.dial.rotation.z = -S.dial.q; u.knob.rotation.z = -S.knob.q; u.fader.position.x = (S.fader.q - .5) * C.FADE
     { // the counter rolls, each drum pulling the next
@@ -1005,7 +1012,7 @@ T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragmen
   color *= toneMappingExposure; float x = min( color.r, min( color.g, color.b ) ), off = x < .08 ? x - 6.25 * x * x : .04; color -= off; float peak = max( color.r, max( color.g, color.b ) ); if ( peak < .76 ) return color; float d = 1. - .76, top = 1. - d * d / ( peak + d - .76 ); color *= top / peak; float g = 1. - 1. / ( .15 * ( peak - top ) + 1. ); return mix( color, vec3( top ), g ); }`)
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(24, 1, 5, 400), lights = looks.light(scene); looks.desk(scene)
 const screenTex = new T.CanvasTexture(screen.canvas); screenTex.colorSpace = T.SRGBColorSpace; screenTex.generateMipmaps = false; screenTex.minFilter = T.LinearFilter
-let L = C.WIDE, gadget = null, sharp = 1, cmPx = 30
+let L = C.WIDE, gadget = null, lean = .4, sharp = 1, cmPx = 30
 function build() { gadget?.drop(); gadget = looks.gadget(L, skin, screenTex); scene.add(gadget.root); dirty = 9 }
 
 let dirty = 9, frames = 0, drawn = 0, then = 0, clock = 0, idle = 0, day = read.lamp ? 1 : 0, drawer = finds.got.has('keeper') ? 1 : 0, bay = null, game = null, result = null, resultFor = 0, cap = null, capUntil = 0, wave = Array(8).fill(0), waveAt = -9, wavePower = 0, waveFrom = 0, flash = Array(8).fill(0), wow = 0, wink = -1, queue = [], unsaved = 0, taps = [], lastBuzz = 0, touched = false, stray = null, shake = [0, 0], was = [0, 0]
@@ -1015,7 +1022,7 @@ function layout() {
   const W = innerWidth, H = innerHeight, squat = H <= 480 && W >= 560, top = squat ? 0 : $('header').offsetHeight - 4, wide = W / (H - top) > 1.02, next = wide ? C.WIDE : C.TALL
   if (next !== L || !gadget) { C.dropAll(); L = next; build() }
   const base = small ? 1.6 : 2; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lite ? 1 : base) * sharp); renderer.setSize(W, H, false); camera.aspect = W / H
-  const lean = wide ? .4 : .2, pts = []; for (const x of [-L.w / 2 - .5, L.w / 2 + .5]) for (const y of [-L.h / 2 - 4.7, L.h / 2 + .5]) pts.push([x, y, y < 0 ? -1.3 : .4])
+  lean = wide ? .4 : .2; const pts = []; for (const x of [-L.w / 2 - .5, L.w / 2 + .5]) for (const y of [-L.h / 2 - 4.7, L.h / 2 + .5]) pts.push([x, y, y < 0 ? -1.3 : .4])
   const v = new T.Vector3(); let dist = 60, mid = 0
   const y0 = 1 - 2 * top / H, y1 = -1 + 2 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe')) || 4) / H
   for (let i = 0; i < 40; i++) { camera.position.set(0, mid - Math.sin(lean) * dist, Math.cos(lean) * dist); camera.lookAt(0, mid, 0); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); let ax = 0, lo = 9, hi = -9; for (const p of pts) { v.set(...p).project(camera); ax = Math.max(ax, Math.abs(v.x)); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y) } const k = Math.max(ax / .995, (hi - lo) / (y0 - y1)); dist *= 1 + (k - 1) * .8; mid += ((hi + lo) / 2 - (y0 + y1) / 2) * dist * Math.tan(12 * Math.PI / 180) * .8 }
@@ -1149,7 +1156,7 @@ function frame(now) {
   const holding = C.touched, id = holding.length ? holding[holding.length - 1] : null; if (id && !(cap && holding.includes(cap))) cap = id; if (id) capUntil = clock + 2.2; if (id === 'red' && S.zinged > clock) capUntil = clock + 2
   const best = game && bests[game.kind], strength = read.station >= 0 ? read.signal(C.STATIONS[read.station].f) : 0, asleep = idle > 45 && read.rpm < 5 && !read.running && read.station < 0, hello = clock < 5 && !cap
   screen.draw({ hue: looks.HUES[read.dial], t: clock, game, result, best, caption: hello ? ['Go on', 'Touch anything'] : cap && clock < capUntil ? [NAMES[cap], value(cap)] : null, face: { stick: [S.stick.x.q, S.stick.y.q], head: [S.head.x.q, S.head.y.q], dizzy: Math.max(finds.dizziness, clamp((read.rpm - 900) / 1000, 0, 1)), charge: S.charge, tune: strength > .5 ? { level: strength } : read.horn ? { level: .3 } : null, wow, wink, asleep, kind: faceKind, calm, shake } }, dt); screenTex.needsUpdate = true
-  const smooth = day * day * (3 - 2 * day); gadget.sync(S, read, { day: smooth, lit, wave, radio: strength, drawer: calm ? Math.round(drawer) : 1 - (1 - drawer) ** 3, lampGlow: calm ? .7 : .5 + .5 * Math.sin(clock * 1.6) }, dt)
+  const smooth = day * day * (3 - 2 * day); gadget.sync(S, read, { day: smooth, lean, lit, wave, radio: strength, drawer: calm ? Math.round(drawer) : 1 - (1 - drawer) ** 3, lampGlow: calm ? .7 : .5 + .5 * Math.sin(clock * 1.6) }, dt)
   sound.hold(S, read, { station: read.station, strength, horn: read.horn && !(read.station >= 0) }); tell(); if (busy) { renderer.shadowMap.needsUpdate = !lite || frames % 3 === 0; if (raw < .2) pace(raw) }
   renderer.render(scene, camera); drawn++
 }
@@ -1180,7 +1187,7 @@ $('#bay').addEventListener('keydown', e => { if (!bay || e.repeat || e.ctrlKey |
 
 document.body.classList.toggle('calm', calm); layout(); lights.set(day); then = performance.now(); requestAnimationFrame(frame); document.body.classList.add('ready')
 // a window for the tests: they look and read here, and touch only the page
-window.thumbdinger = { get facts() { return { ...C.facts(), frames, drawn, sharp, day, drawer, asleep: idle > 45, skin, face: faceKind, voice: sound.voice, wide: L === C.WIDE, bests: { ...bests }, finds: [...finds.got], caption: cap && clock < capUntil ? [cap, value(cap)] : null, result, game: game && { kind: game.kind, phase: game.phase, score: game.score, misses: game.misses, order: game.order?.id, tune: game.tune, at: game.at, lit: game.lit, left: game.left, items: game.items?.map(i => [i.id, i.say, i.ok()]) } } }, get shown() { return gadget.root.children.length }, at: (id, x = 0, y = 0) => { const p = C.place(L, id), z = C.SHAPE[id].z; return onScreen(p[0] + x, p[1] + y, z) }, get bay() { return bay }, get lamp() { return finds.got.has('keeper') && onScreen(L.cord - 4.2, -L.h / 2 - 2, -1.2) }, get audio() { return sound.state === 'running' && sound.loud < .001 ? 'silent' : sound.state }, get playing() { return sound.playing }, log, get scale() { return cmPx }, C: { DETENTS: C.DETENTS, STEP: C.STEP, KNOB: C.KNOB, FADE: C.FADE, STATIONS: C.STATIONS, CONTROLS: C.CONTROLS, bubbleAt: C.bubbleAt, GEARS: C.GEARS }, info: () => renderer.info.render.calls, gl: () => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e && g.getParameter(e.UNMASKED_RENDERER_WEBGL) } }
+window.thumbdinger = { get facts() { return { ...C.facts(), frames, drawn, sharp, day, drawer, asleep: idle > 45, skin, face: faceKind, voice: sound.voice, wide: L === C.WIDE, bests: { ...bests }, finds: [...finds.got], caption: cap && clock < capUntil ? [cap, value(cap)] : null, result, game: game && { kind: game.kind, phase: game.phase, score: game.score, misses: game.misses, order: game.order?.id, tune: game.tune, at: game.at, lit: game.lit, left: game.left, items: game.items?.map(i => [i.id, i.say, i.ok()]) } } }, get root() { return gadget.root }, flat: p => onScreen(p.x, p.y, p.z), get shown() { return gadget.root.children.length }, at: (id, x = 0, y = 0) => { const p = C.place(L, id), z = C.SHAPE[id].z; return onScreen(p[0] + x, p[1] + y, z) }, get bay() { return bay }, get lamp() { return finds.got.has('keeper') && onScreen(L.cord - 4.2, -L.h / 2 - 2, -1.2) }, get audio() { return sound.state === 'running' && sound.loud < .001 ? 'silent' : sound.state }, get playing() { return sound.playing }, log, get scale() { return cmPx }, C: { DETENTS: C.DETENTS, STEP: C.STEP, KNOB: C.KNOB, FADE: C.FADE, STATIONS: C.STATIONS, CONTROLS: C.CONTROLS, bubbleAt: C.bubbleAt, GEARS: C.GEARS }, info: () => renderer.info.render.calls, gl: () => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e && g.getParameter(e.UNMASKED_RENDERER_WEBGL) } }
 })()
 </script>
 </body>
